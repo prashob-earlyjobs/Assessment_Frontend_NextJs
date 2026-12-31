@@ -3,9 +3,8 @@ import { listFranchiseCities } from "@/lib/franchise-cities";
 import { listPublishedBlogPaths } from "@/lib/public-blogs";
 import { listPublishedJobPaths } from "@/lib/public-jobs";
 
-// ISR: rebuild at most hourly. force-dynamic made every bot hit re-crawl jobs/blogs
-// and drove Fluid Active CPU. First request after expiry regenerates; CDN serves cache.
-export const revalidate = 3600;
+// ISR: rebuild at most daily. Hourly regenerations still burned Fluid on bot traffic.
+export const revalidate = 86400;
 
 const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://www.earlyjobs.ai";
 

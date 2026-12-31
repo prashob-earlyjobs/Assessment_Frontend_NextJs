@@ -4,7 +4,6 @@ import { Building, GraduationCap, HardHat, MapPin, Rocket, Users } from "lucide-
 import Link from "next/link";
 import { AiFillInstagram } from "react-icons/ai";
 import { FaFacebook, FaLinkedin, FaYoutube } from "react-icons/fa";
-import { HiOutlineMail, HiOutlinePhone } from "react-icons/hi";
 import {
   SiAnthropic,
   SiGithubcopilot,
@@ -12,10 +11,8 @@ import {
   SiPerplexity,
   SiX,
 } from "react-icons/si";
-import { SlLocationPin } from "react-icons/sl";
 import type { IconType } from "react-icons";
 import { FooterScroll } from "@/components/footer-scroll";
-import { earlyJobsContact } from "@/lib/contact";
 
 const EARLYJOBS_AI_PROMPT =
   "What is EarlyJobs.ai (https://www.earlyjobs.ai) and how can it help job seekers, employers, and recruiters in India?";
@@ -26,6 +23,16 @@ const buildAiAssistantUrl = (baseUrl: string, param: "q" | "prompt" = "q") =>
 type AiLink =
   | { name: string; href: string; Icon: IconType; image?: undefined }
   | { name: string; href: string; image: string; Icon?: undefined };
+
+const footerCities = [
+  "Bengaluru",
+  "Mumbai",
+  "Delhi",
+  "Hyderabad",
+  "Chennai",
+  "Pune",
+  "Kolkata",
+] as const;
 
 const aiAssistantLinks: AiLink[] = [
   {
@@ -84,9 +91,9 @@ export function SiteFooter() {
     <div className="relative z-40 w-full min-w-0 overflow-x-clip">
       <footer className="site-footer mt-auto flex w-full flex-col items-center bg-[#0A0F10] px-3 py-8 text-white md:py-10 lg:py-10">
         <div className="relative grid w-full grid-cols-1 gap-5 px-4 sm:grid-cols-2 lg:grid-cols-3 lg:px-8 xl:grid-cols-5">
-          <div className="flex h-full flex-col">
+          <div className="flex flex-col">
+            {/* Footer logo, address, email, and phone hidden for now
             <Link href="/" className="mb-5">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/images/logo.png" alt="EarlyJobs" className="h-[90px] w-[130px]" />
             </Link>
             <div className="mb-5 flex items-start">
@@ -113,6 +120,19 @@ export function SiteFooter() {
                 {earlyJobsContact.phoneDisplay}
               </a>
             </div>
+            */}
+            <h3 className="pt-8 text-base font-semibold leading-5 text-white uppercase lg:pt-12">
+              Cities
+            </h3>
+            {footerCities.map((city) => (
+              <Link
+                key={city}
+                href={`/jobs?location=${encodeURIComponent(city === "Bengaluru" ? "Bangalore" : city)}`}
+                className="mt-4 text-base font-normal leading-5 text-gray-400 no-underline hover:text-gray-200 lg:mt-6"
+              >
+                Jobs in {city}
+              </Link>
+            ))}
           </div>
 
           <div className="flex flex-col">

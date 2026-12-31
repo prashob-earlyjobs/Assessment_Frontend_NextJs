@@ -225,7 +225,7 @@ function toListing(job: DashboardJob): JobListing | null {
 export async function getDashboard(): Promise<DashboardPayload> {
   const response = await fetch(DASHBOARD_ENDPOINT, {
     headers: dashboardHeaders,
-    next: { revalidate: 60 },
+    next: { revalidate: 300 },
   });
 
   if (!response.ok) {

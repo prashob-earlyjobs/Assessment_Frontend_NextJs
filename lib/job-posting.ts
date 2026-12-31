@@ -24,14 +24,81 @@ const METRO_CITIES = new Map<string, string>([
   ["delhi", "Delhi"],
   ["delhi ncr", "Delhi"],
   ["noida", "Uttar Pradesh"],
+  ["ghaziabad", "Uttar Pradesh"],
+  ["greater noida", "Uttar Pradesh"],
   ["gurugram", "Haryana"],
   ["gurgaon", "Haryana"],
+  ["faridabad", "Haryana"],
   ["hyderabad", "Telangana"],
   ["chennai", "Tamil Nadu"],
   ["pune", "Maharashtra"],
   ["kolkata", "West Bengal"],
   ["ahmedabad", "Gujarat"],
 ]);
+
+const GENERIC_LOCALITIES = new Set([
+  "delhi",
+  "delhi ncr",
+  "ncr",
+  "india",
+  "remote",
+  "hybrid",
+  "on-site",
+  "onsite",
+  "bengaluru",
+  "bangalore",
+  "mumbai",
+  "hyderabad",
+  "chennai",
+  "pune",
+  "kolkata",
+  "ahmedabad",
+]);
+
+const STATE_ALIASES = new Map<string, string>([
+  ["karnataka", "Karnataka"],
+  ["bangalore", "Karnataka"],
+  ["bengaluru", "Karnataka"],
+  ["banglore", "Karnataka"],
+  ["maharashtra", "Maharashtra"],
+  ["maharastra", "Maharashtra"],
+  ["mumbai", "Maharashtra"],
+  ["delhi", "Delhi"],
+  ["delhi ncr", "Delhi"],
+  ["haryana", "Haryana"],
+  ["gurgaon", "Haryana"],
+  ["gurugram", "Haryana"],
+  ["uttar pradesh", "Uttar Pradesh"],
+  ["uttarpradesh", "Uttar Pradesh"],
+  ["u.p.", "Uttar Pradesh"],
+  ["u.p", "Uttar Pradesh"],
+  ["up", "Uttar Pradesh"],
+  ["noida", "Uttar Pradesh"],
+  ["ghaziabad", "Uttar Pradesh"],
+  ["telangana", "Telangana"],
+  ["telengana", "Telangana"],
+  ["hyderabad", "Telangana"],
+  ["tamil nadu", "Tamil Nadu"],
+  ["chennai", "Tamil Nadu"],
+  ["west bengal", "West Bengal"],
+  ["kolkata", "West Bengal"],
+  ["gujarat", "Gujarat"],
+  ["ahmedabad", "Gujarat"],
+  ["pune", "Maharashtra"],
+  ["rajasthan", "Rajasthan"],
+]);
+
+const NCR_PLACE_RULES: Array<{ pattern: RegExp; region: string; pin: string }> = [
+  {
+    pattern: /\b(gurgaon|gurugram|udyog vihar|imt manesar|manesar|golf course road|cyber city)\b/i,
+    region: "Haryana",
+    pin: "122001",
+  },
+  { pattern: /\bfaridabad\b/i, region: "Haryana", pin: "121001" },
+  { pattern: /\bgreater noida\b/i, region: "Uttar Pradesh", pin: "201310" },
+  { pattern: /\bnoida\b/i, region: "Uttar Pradesh", pin: "201301" },
+  { pattern: /\b(ghaziabad|sahibabad)\b/i, region: "Uttar Pradesh", pin: "201001" },
+];
 
 /** City-level default pincodes when a job has no stored pin. */
 const CITY_DEFAULT_PINS = new Map<string, string>([
@@ -48,6 +115,9 @@ const CITY_DEFAULT_PINS = new Map<string, string>([
   ["gurugram", "122001"],
   ["gurgaon", "122001"],
   ["noida", "201301"],
+  ["greater noida", "201310"],
+  ["ghaziabad", "201001"],
+  ["faridabad", "121001"],
 ]);
 
 const ALIASES = new Map<string, string>([
@@ -223,48 +293,113 @@ function findMetroAndRegion(...sources: Array<string | undefined>) {
   return { metro, region };
 }
 
+function looksLikeFullAddress(value: string) {
+  return value.length > 40 || /,/.test(value) || /^\d+\b/.test(value) || /\d{6}/.test(value);
+}
+
+function specificLocality(value?: string) {
+  let text = String(value || "")
+    .trim()
+    .replace(/\s+main road$/i, "")
+    .replace(/[\s\-–—,./]+$/g, "")
+    .replace(/\s+\d+$/g, "")
+    .trim();
+  if (!text || looksLikeFullAddress(text)) return "";
+  const key = norm(text);
+  if (!key || NON_PLACE.has(key) || GENERIC_LOCALITIES.has(key) || STATES.has(key)) return "";
+  if (/^(?:\d+(?:st|nd|rd|th)?\s+)?(?:block|floor|wing|plot|phase)$/i.test(text)) return "";
+  if (/\b(?:insurance|executive|manager|engineer|developer|sales)\b/i.test(text)) return "";
+  return text;
+}
+
+function localityFromTitle(title?: string) {
+  const text = String(title || "").trim();
+  if (!text) return "";
+  const looksLikeLocatedTitle =
+    /\b(delhi ncr|bengaluru|bangalore|mumbai|hyderabad|chennai|pune|kolkata|ahmedabad|noida|gurgaon|gurugram|ghaziabad|faridabad)\b/i.test(
+      text,
+    ) || /\b(vacancy|opening|jobs?|required|position|career opportunity|hiring)\b/i.test(text);
+  if (!looksLikeLocatedTitle) return "";
+  const patterns = [
+    /\b(?:in|at)\s+([^,|]+?)(?:,|\s+delhi ncr|\s*$)/i,
+    /(?:vacancy|opening|required|position|opportunity|hiring)\s*[-–—]\s*([^,|]+?)(?:,|\s+delhi ncr|\s*$)/i,
+    /[-–—]\s*([^,|]+),\s*(?:delhi ncr|bengaluru|bangalore|mumbai|hyderabad|chennai|pune|kolkata|ahmedabad|noida|gurgaon|gurugram|ghaziabad)/i,
+  ];
+  for (const pattern of patterns) {
+    const match = text.match(pattern);
+    const candidate = specificLocality(match?.[1]);
+    if (candidate) return candidate;
+  }
+  return "";
+}
+
+function ncrPlace(...sources: Array<string | undefined>) {
+  const blob = sources.filter(Boolean).join(" ");
+  for (const rule of NCR_PLACE_RULES) {
+    if (rule.pattern.test(blob)) return rule;
+  }
+  return null;
+}
+
+function normalizeRegion(value?: string) {
+  const key = norm(value || "");
+  if (!key) return "";
+  return STATE_ALIASES.get(key) || STATES.get(key) || "";
+}
+
+const STATE_PIN_PREFIX = new Map<string, RegExp>([
+  ["Delhi", /^11/],
+  ["Haryana", /^(12|13)/],
+  ["Uttar Pradesh", /^(20|21|22|23|24|25|26|27|28)/],
+  ["Karnataka", /^5[6-9]/],
+  ["Maharashtra", /^4[0-4]/],
+  ["Telangana", /^5[0-3]/],
+  ["Andhra Pradesh", /^5[0-3]/],
+  ["Tamil Nadu", /^6[0-4]/],
+  ["Gujarat", /^3[6-9]/],
+  ["West Bengal", /^7[0-4]/],
+  ["Rajasthan", /^3[0-4]/],
+  ["Kerala", /^6[7-9]/],
+]);
+
+function pinMatchesRegion(pin: string, region?: string) {
+  if (!pin) return false;
+  const prefix = region ? STATE_PIN_PREFIX.get(region) : undefined;
+  return prefix ? prefix.test(pin) : true;
+}
+
 function resolvePlace(
   city: string,
   location: string,
   regionHint?: string,
   title?: string,
+  street?: string,
 ) {
-  const found = findMetroAndRegion(regionHint, title, location, city);
-  const region = (regionHint || "").trim() || found.region;
+  const found = findMetroAndRegion(title, street, location, city, regionHint);
+  const ncr = ncrPlace(title, street, city, location, regionHint);
+  const hinted = normalizeRegion(regionHint);
+  const region = ncr?.region || found.region || hinted;
 
-  const looksLikeFullAddress = (value: string) =>
-    value.length > 40 || /,/.test(value) || /^\d+\b/.test(value) || /\d{6}/.test(value);
-
-  // Prefer API city/location area (e.g. Jeedimetla Industrial Area), not SEO title text.
-  // Never treat house numbers / full street lines as addressLocality.
-  let areaLocality = "";
-  for (const source of [city, location]) {
-    if (!source || looksLikeFullAddress(source)) continue;
-    for (const token of source.split(/[,|/]/)) {
-      const label = token.trim();
-      const key = norm(label);
-      if (!key || NON_PLACE.has(key)) continue;
-      if (/^\d+$/.test(key) || /^\d+\b/.test(label)) continue;
-      if (STATES.has(key) || METRO_CITIES.has(key) || ALIASES.has(key) || CITIES.has(key)) continue;
-      if (!areaLocality && label.length <= 64 && !/\d{6}/.test(label)) {
-        areaLocality = label;
-      }
-    }
-  }
-
-  // Metro city wins over a suspicious area token when the raw city was a full address.
+  // Prefer a real area over a collapsed metro such as Delhi.
   const locality =
-    (looksLikeFullAddress(city) || looksLikeFullAddress(location)
-      ? found.metro || areaLocality
-      : areaLocality || found.metro) || found.metro;
-  return { locality, region };
+    specificLocality(city) ||
+    specificLocality(location) ||
+    specificLocality(street) ||
+    localityFromTitle(title) ||
+    found.metro;
+  return { locality, region, ncrPin: ncr?.pin || "" };
 }
 
 function resolvePostalCode(
   pincode: string | undefined,
+  ncrPin: string | undefined,
+  region?: string,
   ...placeHints: Array<string | undefined>
 ) {
-  const pin = String(pincode || "").trim();
+  const digits = String(pincode || "").replace(/\D/g, "");
+  let pin = digits.length === 6 ? digits : "";
+  if (pin && region && !pinMatchesRegion(pin, region)) pin = "";
+  if (ncrPin && (!pin || pin === "110001") && ncrPin !== "110001") return ncrPin;
   if (pin) return pin;
   for (const hint of placeHints) {
     if (!hint) continue;
@@ -273,7 +408,7 @@ function resolvePostalCode(
       if (CITY_DEFAULT_PINS.has(key)) return CITY_DEFAULT_PINS.get(key)!;
     }
     const metroHit = hint.match(
-      /\b(Bengaluru|Bangalore|Mumbai|Delhi(?:\s*NCR)?|Hyderabad|Chennai|Pune|Kolkata|Ahmedabad|Gurugram|Gurgaon|Noida)\b/i,
+      /\b(Bengaluru|Bangalore|Mumbai|Delhi(?:\s*NCR)?|Hyderabad|Chennai|Pune|Kolkata|Ahmedabad|Gurugram|Gurgaon|Noida|Ghaziabad|Faridabad)\b/i,
     );
     if (metroHit) {
       const key = norm(metroHit[1].replace(/\s+/g, " "));
@@ -281,22 +416,26 @@ function resolvePostalCode(
         CITY_DEFAULT_PINS.get(key) || CITY_DEFAULT_PINS.get(key.replace(/\s+ncr$/, ""));
       if (mapped) return mapped;
     }
+    const streetPin = String(hint).match(/\b(\d{6})\b/)?.[1] || "";
+    if (streetPin && pinMatchesRegion(streetPin, region)) return streetPin;
   }
-  return "560001";
+  return ncrPin || "";
 }
 
 function jobLocation(
   locality: string,
   region: string,
-  extras?: { street?: string; area?: string; pincode?: string; title?: string },
+  extras?: { street?: string; area?: string; pincode?: string; title?: string; ncrPin?: string },
 ) {
   const streetParts = [extras?.street?.trim(), extras?.area?.trim()].filter(Boolean);
   const streetAddress = streetParts.join(", ");
   const postalCode = resolvePostalCode(
     extras?.pincode,
-    locality,
+    extras?.ncrPin,
     region,
+    locality,
     extras?.title,
+    extras?.street,
   );
 
   return {
@@ -306,10 +445,54 @@ function jobLocation(
       ...(streetAddress ? { streetAddress } : {}),
       addressLocality: locality,
       ...(region ? { addressRegion: region } : {}),
-      postalCode,
+      ...(postalCode ? { postalCode } : {}),
       addressCountry: "IN",
     },
   };
+}
+
+function escapeSchemaHtml(text: string) {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/** Google JobPosting.description must be HTML with paragraph or list breaks. */
+export function jobDescriptionHtmlForSchema(text: string, htmlFallback = "") {
+  const source = String(text || "").trim() || String(htmlFallback || "").trim();
+  if (!source) return "";
+  if (/<(?:p|ul|li|br)\b/i.test(source)) {
+    return source
+      .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "")
+      .replace(/<style[\s\S]*?>[\s\S]*?<\/style>/gi, "")
+      .replace(/<\/?(?:h1|h2|h3)[^>]*>/gi, "")
+      .trim();
+  }
+  const htmlSource = String(htmlFallback || "").trim();
+  if (htmlSource && /<(?:p|ul|li|br)\b/i.test(htmlSource)) {
+    return htmlSource
+      .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "")
+      .replace(/<style[\s\S]*?>[\s\S]*?<\/style>/gi, "")
+      .trim();
+  }
+  const plain = jobDescriptionPlain(source);
+  if (!plain) return "";
+  const sentences = plain.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) || [plain];
+  const chunks: string[] = [];
+  let buf: string[] = [];
+  for (const sentence of sentences) {
+    const value = sentence.trim();
+    if (!value) continue;
+    buf.push(value);
+    if (buf.length >= 2) {
+      chunks.push(buf.join(" "));
+      buf = [];
+    }
+  }
+  if (buf.length) chunks.push(buf.join(" "));
+  return chunks.map((chunk) => `<p>${escapeSchemaHtml(chunk)}</p>`).join("\n");
 }
 
 /** Plain prose for JobPosting JSON-LD — no HTML tags. */
@@ -509,8 +692,8 @@ const SITE_BASE = (process.env.NEXT_PUBLIC_BASE_URL || "https://www.earlyjobs.ai
 
 /** JobPosting only when the vacancy is active and the required visible fields exist. */
 export function jobPostingSchema(job: PublicJobDetail, _descriptionHtml?: string) {
-  // JSON-LD description must stay plain-paragraph text (no <p>/<ul>/etc).
-  const description = jobDescriptionPlain(job.description);
+  // Google requires JobPosting.description in HTML with paragraph or list breaks.
+  let description = jobDescriptionHtmlForSchema(job.description, job.descriptionHtml);
   if (!job.isActive || !job.title || !job.datePosted || !description || !job.company) return null;
   const posted = new Date(job.datePosted);
   if (Number.isNaN(posted.getTime())) return null;
@@ -520,7 +703,11 @@ export function jobPostingSchema(job: PublicJobDetail, _descriptionHtml?: string
   if (expires && expires.getTime() <= Date.now()) return null;
 
   const unit = salaryUnit(job.salaryMode);
-  const place = resolvePlace(job.city, job.location, job.region, job.title);
+  const place = resolvePlace(job.city, job.location, job.region, job.title, job.street);
+  if (/remote/i.test(job.mode) && !/\b(remote|work from home|telecommute)\b/i.test(description)) {
+    description +=
+      "\n<p>This is a 100% remote work from home role. Applicants may be located anywhere in India.</p>";
+  }
   const remote = /remote/i.test(job.mode);
   const type = employmentType(job.type);
   const logo = job.logoUrl && /^https?:\/\//i.test(job.logoUrl) ? job.logoUrl : "";
@@ -565,6 +752,7 @@ export function jobPostingSchema(job: PublicJobDetail, _descriptionHtml?: string
       area: job.area,
       pincode: job.pincode,
       title: job.title,
+      ncrPin: place.ncrPin,
     });
   }
   if (remote) {
@@ -582,24 +770,36 @@ export function jobPostingSchema(job: PublicJobDetail, _descriptionHtml?: string
       "@type": "OccupationalExperienceRequirements",
       monthsOfExperience,
     };
+  } else if (monthsOfExperience === 0 && job.maxExperience > 0) {
+    data.experienceRequirements = {
+      "@type": "OccupationalExperienceRequirements",
+      monthsOfExperience: 0,
+    };
   } else if (job.maxExperience === 0 || monthsOfExperience === 0) {
     data.experienceRequirements = "no requirements";
   }
 
-  const hasMin = job.minSalary != null && job.minSalary > 0;
-  const hasMax = job.maxSalary != null && job.maxSalary > 0;
+  let minSalary = job.minSalary;
+  let maxSalary = job.maxSalary;
+  if (minSalary != null && maxSalary != null && minSalary > maxSalary) {
+    const swapped = minSalary;
+    minSalary = maxSalary;
+    maxSalary = swapped;
+  }
+  const hasMin = minSalary != null && minSalary > 0;
+  const hasMax = maxSalary != null && maxSalary > 0;
   if (unit && (hasMin || hasMax)) {
     const value: Record<string, unknown> = {
       "@type": "QuantitativeValue",
       unitText: unit,
     };
     if (hasMin && hasMax) {
-      value.minValue = job.minSalary;
-      value.maxValue = job.maxSalary;
+      value.minValue = minSalary;
+      value.maxValue = maxSalary;
     } else if (hasMin) {
-      value.value = job.minSalary;
+      value.value = minSalary;
     } else {
-      value.value = job.maxSalary;
+      value.value = maxSalary;
     }
     data.baseSalary = {
       "@type": "MonetaryAmount",

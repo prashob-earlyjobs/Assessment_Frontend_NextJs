@@ -18,6 +18,9 @@ import {
 import { pageMetadata } from "@/lib/page-metadata";
 import schema from "@/schema/jobs.jsonld.json";
 
+// Cache each filter/page combination briefly so listing traffic is not fully dynamic.
+export const revalidate = 120;
+
 export const metadata: Metadata = pageMetadata({
   path: "/jobs",
   title: "Latest Jobs and Career Opportunities | EarlyJobs",

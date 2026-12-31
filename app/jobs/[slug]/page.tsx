@@ -21,7 +21,7 @@ import { getPublicJob, jobsPageHref, resolveJobIdFromSlug } from "@/lib/public-j
 
 // Cache HTML at the edge so crawler storms don't re-run the function every hit.
 // Job data still refreshes via fetch revalidate (see getPublicJob).
-export const revalidate = 600;
+export const revalidate = 1800;
 export const dynamicParams = true;
 
 function LinkedInIcon() {
@@ -160,7 +160,7 @@ export default async function JobPage({
     redirect(`/jobs/${canonical}`);
   }
 
-  // UI: arranged sections. Schema: plain prose from job.description only.
+  // UI: arranged sections. Schema: HTML JobPosting description.
   const descriptionHtml = sanitizeHtml(arrangeJobDescriptionForUi(job));
   const posting = jobPostingSchema(job);
   const chips = [job.location, job.type, job.mode, job.experience, job.openings, job.category, job.hiringNeed, job.shift].filter(
